@@ -155,4 +155,26 @@ def create_app(db_path: Optional[Union[str, os.PathLike]] = None) -> Flask:
         latest_id = store.get_latest_event_id()
         return jsonify({"events": events, "latest_id": latest_id})
 
+    @app.route("/api/ip/<path:addr>")
+    def api_ip(addr):
+        """Return a profile summary for the given source IP address.
+
+        404s when no telemetry exists for the IP.
+        """
+        if not store.is_open:
+            return jsonify({"error": "no_database"}), 404
+        profile = store.get_ip_profile(addr)
+        if profile is None:
+            return jsonify({"error": "not_found"}), 404
+        return jsonify(profile)
+
+    @app.route("/ip/<path:addr>")
+    def ip_view(addr):
+        if not store.is_open:
+            abort(404)
+        # Verify the IP has telemetry before rendering
+        if store.get_ip_profile(addr) is None:
+            abort(404)
+        return render_template("ip.html")
+
     return app

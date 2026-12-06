@@ -49,16 +49,20 @@ function renderMetrics(data) {
     document.querySelector('#metric-commands .card-value').textContent = data.commands;
 }
 
-function renderRanking(elementId, items, labelKey, countKey) {
+function renderRanking(elementId, items, labelKey, countKey, linkBase) {
     const container = document.getElementById(elementId);
     if (!items || items.length === 0) {
         container.innerHTML = '<div class="empty">No data</div>';
         return;
     }
     container.innerHTML = items.map(function(item, i) {
+        var nameHtml = escapeHtml(item[labelKey]);
+        if (linkBase) {
+            nameHtml = '<a href="' + linkBase + encodeURIComponent(item[labelKey]) + '" class="session-link" title="' + escapeHtml(item[labelKey]) + '">' + nameHtml + '</a>';
+        }
         return '<div class="rank-row">' +
             '<span class="rank-num">' + (i + 1) + '</span>' +
-            '<span class="rank-name">' + escapeHtml(item[labelKey]) + '</span>' +
+            '<span class="rank-name">' + nameHtml + '</span>' +
             '<span class="rank-count">' + item[countKey] + '</span>' +
         '</div>';
     }).join('');
@@ -181,7 +185,7 @@ function renderRecentSessions(sessions) {
         var shortId = sid.length > 12 ? sid.slice(0, 12) + '…' : sid;
         return '<tr>' +
             '<td><a class="session-link" href="/session/' + sid + '" title="' + sid + '">' + shortId + '</a></td>' +
-            '<td>' + escapeHtml(s.source_ip) + '</td>' +
+            '<td><a href="/ip/' + encodeURIComponent(escapeHtml(s.source_ip)) + '" class="session-link" title="' + escapeHtml(s.source_ip) + '">' + escapeHtml(s.source_ip) + '</a></td>' +
             '<td>' + escapeHtml(s.username) + '</td>' +
             '<td>' + escapeHtml(s.started_at || '') + '</td>' +
             '<td>' + (s.duration != null ? Number(s.duration).toFixed(1) + 's' : '—') + '</td>' +
@@ -205,7 +209,7 @@ async function refresh() {
         renderMetrics(results[0]);
         renderRanking('top-commands', results[1], 'command', 'count');
         renderRanking('top-usernames', results[2], 'username', 'count');
-        renderRanking('top-ips', results[3], 'source_ip', 'count');
+        renderRanking('top-ips', results[3], 'source_ip', 'count', '/ip/');
         recentEvents = results[4] || [];
         renderRecent(recentEvents);
         renderRecentSessions(results[5]);

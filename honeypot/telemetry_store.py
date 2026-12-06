@@ -768,6 +768,131 @@ class TelemetryStore:
             print(f"!!! SQLite get_relations_for_entity error: {exc}")
             return []
 
+    # ---- Investigation query helpers: IP profile ----
+
+    def get_ip_profile(self, source_ip):
+        """Return a profile summary for the given source IP.
+
+        Includes first/last seen, session count, usernames tried, commands,
+        URLs, sensors, and artifacts fetched. Returns ``None`` if no events
+        exist for the IP.
+        """
+        if self._conn is None:
+            return None
+        try:
+            # First/last seen and counts from events
+            rows = self._query_all(
+                "SELECT MIN(timestamp) AS first_seen, MAX(timestamp) AS last_seen, "
+                "COUNT(*) AS event_count, COUNT(DISTINCT session_id) AS session_count "
+                "FROM events WHERE source_ip = ?",
+                (source_ip,),
+            )
+            if not rows or rows[0][0] is None:
+                return None
+            first_seen, last_seen, event_count, session_count = rows[0]
+
+            # Usernames tried (from auth_attempt events, dotted or legacy)
+            username_rows = self._query_all(
+                "SELECT DISTINCT username FROM events WHERE source_ip = ? "
+                "AND (event_type = 'auth.attempted' OR legacy_event_type = 'auth_attempt') "
+                "AND username IS NOT NULL AND username != '' "
+                "ORDER BY username",
+                (source_ip,),
+            )
+            usernames = [r[0] for r in username_rows]
+
+            # Commands executed (from command events, dotted or legacy)
+            command_rows = self._query_all(
+                "SELECT DISTINCT command FROM events WHERE source_ip = ? "
+                "AND (event_type = 'command.executed' OR legacy_event_type = 'command') "
+                "AND command IS NOT NULL AND command != '' "
+                "ORDER BY command",
+                (source_ip,),
+            )
+            commands = [r[0] for r in command_rows]
+
+            # URLs observed (stored in metadata JSON column)
+            url_rows = self._query_all(
+                "SELECT metadata FROM events WHERE source_ip = ? "
+                "AND event_type = 'url.observed' "
+                "ORDER BY id",
+                (source_ip,),
+            )
+            urls = []
+            seen_urls = set()
+            for (meta_json,) in url_rows:
+                if not meta_json:
+                    continue
+                try:
+                    meta = json.loads(meta_json)
+                except Exception:
+                    continue
+                url = meta.get("url")
+                if url and url not in seen_urls:
+                    seen_urls.add(url)
+                    urls.append(url)
+
+            # Sensors seen
+            sensor_rows = self._query_all(
+                "SELECT DISTINCT sensor_id FROM events WHERE source_ip = ? "
+                "AND sensor_id IS NOT NULL AND sensor_id != '' "
+                "ORDER BY sensor_id",
+                (source_ip,),
+            )
+            sensors = [r[0] for r in sensor_rows]
+
+            # Artifacts fetched (reuse existing helper)
+            artifacts = self.get_artifacts_by_ip(source_ip, limit=50)
+
+            # Sessions for this IP derived from events (sessions table may not
+            # be populated in all code paths).
+            session_rows = self._query_all(
+                "SELECT DISTINCT session_id, username FROM events "
+                "WHERE source_ip = ? AND session_id IS NOT NULL "
+                "ORDER BY session_id",
+                (source_ip,),
+            )
+            sessions = [
+                {"session_id": r[0], "username": r[1] or ""}
+                for r in session_rows
+            ]
+
+            return {
+                "source_ip": source_ip,
+                "first_seen": first_seen,
+                "last_seen": last_seen,
+                "event_count": event_count,
+                "session_count": session_count,
+                "usernames": usernames,
+                "commands": commands,
+                "urls": urls,
+                "sensors": sensors,
+                "artifacts": artifacts,
+                "sessions": sessions,
+            }
+        except Exception as exc:
+            print(f"!!! SQLite get_ip_profile error: {exc}")
+            return None
+
+    def get_sessions_by_ip(self, source_ip, limit=100):
+        """Return sessions associated with the given source IP."""
+        if self._conn is None:
+            return []
+        try:
+            rows = self._query_all(
+                "SELECT session_id, source_ip, username, started_at, ended_at, "
+                "duration, status, disconnect_reason "
+                "FROM sessions WHERE source_ip = ? "
+                "ORDER BY started_at DESC LIMIT ?",
+                (source_ip, limit),
+            )
+            cols = ["session_id", "source_ip", "username", "started_at",
+                    "ended_at", "duration", "status", "disconnect_reason"]
+            return [dict(zip(cols, r)) for r in rows]
+        except Exception as exc:
+            print(f"!!! SQLite get_sessions_by_ip error: {exc}")
+            return []
+
     # ---- Internal helpers ----
 
     def _query_scalar(self, sql, params=()):

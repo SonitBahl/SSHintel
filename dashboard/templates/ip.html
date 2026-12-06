@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SSHintel — IP Profile</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>SSHintel</h1>
+            <a href="/" class="breadcrumb">&larr; Back to Dashboard</a>
+        </header>
+
+        <section id="ip-summary" class="session-summary">
+            <h2>IP Profile: <span id="ip-address" class="summary-value"></span></h2>
+            <div id="summary-content">
+                <div class="empty">Loading profile…</div>
+            </div>
+        </section>
+
+        <section id="usernames-section">
+            <h2>Usernames Tried</h2>
+            <div id="usernames" class="ranking">
+                <div class="empty">None recorded</div>
+            </div>
+        </section>
+
+        <section id="commands-section">
+            <h2>Commands Executed</h2>
+            <div id="commands" class="ranking">
+                <div class="empty">None recorded</div>
+            </div>
+        </section>
+
+        <section id="urls-section">
+            <h2>URLs Observed</h2>
+            <div id="urls" class="ranking">
+                <div class="empty">None recorded</div>
+            </div>
+        </section>
+
+        <section id="artifacts-section">
+            <h2>Artifacts Fetched</h2>
+            <div id="artifacts" class="ranking">
+                <div class="empty">None recorded</div>
+            </div>
+        </section>
+
+        <section id="sessions-section">
+            <h2>Sessions</h2>
+            <table id="sessions-table">
+                <thead>
+                    <tr>
+                        <th>Session ID</th>
+                        <th>Username</th>
+                        <th>Started</th>
+                        <th>Duration</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody id="sessions-body">
+                    <tr><td colspan="5" class="empty">No sessions yet</td></tr>
+                </tbody>
+            </table>
+        </section>
+
+        <footer>
+            <span id="ip-status">Loading…</span>
+        </footer>
+    </div>
+
+    <script src="{{ url_for('static', filename='ip.js') }}"></script>
+</body>
+</html>
