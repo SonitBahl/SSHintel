@@ -177,4 +177,27 @@ def create_app(db_path: Optional[Union[str, os.PathLike]] = None) -> Flask:
             abort(404)
         return render_template("ip.html")
 
+    @app.route("/api/artifact/<sha256>")
+    def api_artifact(sha256):
+        """Return an artifact record plus its related sessions/IPs/sensors/URLs.
+
+        404s when the sha256 is unknown. Never serves file bytes — metadata
+        only.
+        """
+        if not store.is_open:
+            return jsonify({"error": "no_database"}), 404
+        artifact = store.get_artifact(sha256)
+        if artifact is None:
+            return jsonify({"error": "not_found"}), 404
+        relations = store.get_artifact_relations(sha256)
+        return jsonify({"artifact": artifact, "relations": relations})
+
+    @app.route("/artifact/<sha256>")
+    def artifact_view(sha256):
+        if not store.is_open:
+            abort(404)
+        if store.get_artifact(sha256) is None:
+            abort(404)
+        return render_template("artifact.html")
+
     return app

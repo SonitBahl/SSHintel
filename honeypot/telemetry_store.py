@@ -768,6 +768,68 @@ class TelemetryStore:
             print(f"!!! SQLite get_relations_for_entity error: {exc}")
             return []
 
+    # ---- Investigation query helpers: artifact profile ----
+
+    def get_artifact(self, sha256):
+        """Return the artifact record for the given sha256, or None."""
+        if self._conn is None:
+            return None
+        try:
+            rows = self._query_all(
+                "SELECT sha256, size, content_type, first_seen, last_seen, "
+                "times_seen, stored_path, kind FROM artifacts WHERE sha256 = ?",
+                (sha256,),
+            )
+            if not rows:
+                return None
+            cols = ["sha256", "size", "content_type", "first_seen", "last_seen",
+                    "times_seen", "stored_path", "kind"]
+            return dict(zip(cols, rows[0]))
+        except Exception as exc:
+            print(f"!!! SQLite get_artifact error: {exc}")
+            return None
+
+    def get_artifact_relations(self, sha256, limit=100):
+        """Return related sessions, IPs, sensors, and URLs for an artifact.
+
+        Reads from ``artifact_links`` (no entity/relation join needed), so it
+        works whether or not the correlation pass has been run.
+        """
+        if self._conn is None:
+            return {"sessions": [], "ips": [], "sensors": [], "urls": []}
+        try:
+            sessions = self.get_sessions_by_artifact(sha256, limit=limit)
+
+            ip_rows = self._query_all(
+                "SELECT DISTINCT source_ip, COUNT(*) AS cnt "
+                "FROM artifact_links WHERE sha256 = ? AND source_ip IS NOT NULL "
+                "GROUP BY source_ip ORDER BY cnt DESC LIMIT ?",
+                (sha256, limit),
+            )
+            ips = [{"source_ip": r[0], "times_seen": r[1]} for r in ip_rows]
+
+            sensor_rows = self._query_all(
+                "SELECT DISTINCT sensor_id, COUNT(*) AS cnt "
+                "FROM artifact_links WHERE sha256 = ? AND sensor_id IS NOT NULL "
+                "GROUP BY sensor_id ORDER BY cnt DESC LIMIT ?",
+                (sha256, limit),
+            )
+            sensors = [{"sensor_id": r[0], "times_seen": r[1]} for r in sensor_rows]
+
+            url_rows = self._query_all(
+                "SELECT DISTINCT url, COUNT(*) AS cnt "
+                "FROM artifact_links WHERE sha256 = ? AND url IS NOT NULL "
+                "GROUP BY url ORDER BY cnt DESC LIMIT ?",
+                (sha256, limit),
+            )
+            urls = [{"url": r[0], "times_seen": r[1]} for r in url_rows]
+
+            return {"sessions": sessions, "ips": ips, "sensors": sensors,
+                    "urls": urls}
+        except Exception as exc:
+            print(f"!!! SQLite get_artifact_relations error: {exc}")
+            return {"sessions": [], "ips": [], "sensors": [], "urls": []}
+
     # ---- Investigation query helpers: IP profile ----
 
     def get_ip_profile(self, source_ip):

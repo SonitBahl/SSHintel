@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SSHintel — Artifact</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>SSHintel</h1>
+            <a href="/" class="breadcrumb">&larr; Back to Dashboard</a>
+        </header>
+
+        <section id="artifact-summary" class="session-summary">
+            <h2>Artifact: <span id="artifact-sha256" class="summary-value"></span></h2>
+            <div id="summary-content">
+                <div class="empty">Loading artifact…</div>
+            </div>
+        </section>
+
+        <section id="sessions-section">
+            <h2>Sessions That Fetched It</h2>
+            <div id="sessions" class="ranking">
+                <div class="empty">None recorded</div>
+            </div>
+        </section>
+
+        <section id="ips-section">
+            <h2>Source IPs</h2>
+            <div id="ips" class="ranking">
+                <div class="empty">None recorded</div>
+            </div>
+        </section>
+
+        <section id="sensors-section">
+            <h2>Sensors</h2>
+            <div id="sensors" class="ranking">
+                <div class="empty">None recorded</div>
+            </div>
+        </section>
+
+        <section id="urls-section">
+            <h2>URLs</h2>
+            <div id="urls" class="ranking">
+                <div class="empty">None recorded</div>
+            </div>
+        </section>
+
+        <footer>
+            <span id="artifact-status">Loading…</span>
+        </footer>
+    </div>
+
+    <script src="{{ url_for('static', filename='artifact.js') }}"></script>
+</body>
+</html>
