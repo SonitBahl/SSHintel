@@ -436,3 +436,70 @@ footer {
     color: var(--text-muted);
     font-size: 12px;
 }
+/* Related activity section */
+.related-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    margin-top: 28px;
+}
+
+.related-section h2 {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+}
+
+.related-summary {
+    font-size: 13px;
+    color: var(--text-muted);
+    margin-bottom: 12px;
+}
+
+.related-group {
+    margin-bottom: 12px;
+}
+
+.related-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 6px;
+}
+
+.related-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.related-item {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 6px 10px;
+    background: #1c2128;
+    border: 1px solid rgba(48, 54, 61, 0.4);
+    border-radius: 6px;
+    font-size: 12px;
+}
+
+.related-meta {
+    color: var(--text-muted);
+    font-size: 11px;
+}
+
+.related-url {
+    color: var(--accent);
+    word-break: break-all;
+}
+
+.related-url:hover {
+    text-decoration: underline;
+}

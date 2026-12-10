@@ -141,6 +141,7 @@ async function loadSession() {
         renderSummary(data.session);
         renderTimeline(data.events);
         renderCommandSequence(data.events);
+        loadRelated(sessionId);
         document.getElementById('session-status').textContent =
             data.events.length + ' events · session ' + escapeHtml(sessionId);
         // Track the latest event id for incremental polling
@@ -245,6 +246,135 @@ function appendCommandSequence(events) {
     var empty = el.querySelector('.empty');
     if (empty) empty.remove();
     el.insertAdjacentHTML('beforeend', html);
+}
+
+// ---- Related activity ----
+
+function renderRelated(related) {
+    var el = document.getElementById('related-content');
+    var counts = related.counts || {};
+    var total =
+        (counts.previous_sessions || 0) +
+        (counts.shared_artifacts || 0) +
+        (counts.shared_urls || 0) +
+        (counts.shared_sensors || 0);
+
+    if (total === 0) {
+        el.innerHTML =
+            '<div class="empty">No related activity found for this session.</div>';
+        return;
+    }
+
+    var html = '<div class="related-summary">';
+    html += '<strong>Related activity:</strong> ';
+    var bits = [];
+    if (counts.previous_sessions) {
+        bits.push(counts.previous_sessions + ' previous session' +
+            (counts.previous_sessions !== 1 ? 's' : '') +
+            ' from the same IP');
+    }
+    if (counts.shared_artifacts) {
+        bits.push(counts.shared_artifacts + ' shared payload' +
+            (counts.shared_artifacts !== 1 ? 's' : ''));
+    }
+    if (counts.shared_urls) {
+        bits.push(counts.shared_urls + ' shared URL' +
+            (counts.shared_urls !== 1 ? 's' : ''));
+    }
+    if (counts.shared_sensors) {
+        bits.push(counts.shared_sensors + ' shared sensor' +
+            (counts.shared_sensors !== 1 ? 's' : ''));
+    }
+    html += bits.join(', ') + '.';
+    html += '</div>';
+
+    // Previous sessions from same IP
+    if (related.previous_sessions && related.previous_sessions.length > 0) {
+        html += '<div class="related-group">';
+        html += '<div class="related-label">Previous sessions (same IP)</div>';
+        html += '<div class="related-list">';
+        related.previous_sessions.forEach(function(s) {
+            html += '<div class="related-item">';
+            html += '<a href="/session/' + escapeHtml(s.session_id) + '" ' +
+                'class="session-link">' + escapeHtml(s.session_id) + '</a>';
+            html += ' <span class="related-meta">(' +
+                escapeHtml(s.source_ip || '—') + ' · ' +
+                escapeHtml(s.started_at || '') + ')</span>';
+            html += '</div>';
+        });
+        html += '</div>';
+        html += '</div>';
+    }
+
+    // Shared artifacts
+    if (related.shared_artifacts && related.shared_artifacts.length > 0) {
+        html += '<div class="related-group">';
+        html += '<div class="related-label">Shared payloads</div>';
+        html += '<div class="related-list">';
+        related.shared_artifacts.forEach(function(a) {
+            html += '<div class="related-item">';
+            html += '<span class="related-meta">#' +
+                escapeHtml((a.other_sessions || 0)) +
+                ' sessions · #' + escapeHtml((a.other_ips || 0)) + ' IPs</span>';
+            if (a.url) {
+                html += ' <span class="related-url">' +
+                    escapeHtml(a.url) + '</span>';
+            }
+            html += '</div>';
+        });
+        html += '</div>';
+        html += '</div>';
+    }
+
+    // Shared URLs
+    if (related.shared_urls && related.shared_urls.length > 0) {
+        html += '<div class="related-group">';
+        html += '<div class="related-label">Shared URLs</div>';
+        html += '<div class="related-list">';
+        related.shared_urls.forEach(function(u) {
+            html += '<div class="related-item">';
+            html += '<span class="related-meta">#' +
+                escapeHtml((u.times_seen || 0)) + ' sessions</span>';
+            html += ' <span class="related-url">' +
+                escapeHtml(u.url) + '</span>';
+            html += '</div>';
+        });
+        html += '</div>';
+        html += '</div>';
+    }
+
+    // Shared sensors
+    if (related.shared_sensors && related.shared_sensors.length > 0) {
+        html += '<div class="related-group">';
+        html += '<div class="related-label">Shared sensors</div>';
+        html += '<div class="related-list">';
+        related.shared_sensors.forEach(function(s) {
+            html += '<div class="related-item">';
+            html += '<span class="related-meta">#' +
+                escapeHtml((s.times_seen || 0)) + ' sessions</span>';
+            html += ' <span class="related-url">' +
+                escapeHtml(s.sensor_id) + '</span>';
+            html += '</div>';
+        });
+        html += '</div>';
+        html += '</div>';
+    }
+
+    el.innerHTML = html;
+}
+
+async function loadRelated(sessionId) {
+    try {
+        var resp = await fetch('/api/session/' +
+            encodeURIComponent(sessionId) + '/related');
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        var related = await resp.json();
+        renderRelated(related);
+    } catch (err) {
+        console.error('Failed to load related activity:', err);
+        document.getElementById('related-content').innerHTML =
+            '<div class="empty">Error loading related activity</div>';
+    }
 }
 
 function startSessionPolling(sessionId) {

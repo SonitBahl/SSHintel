@@ -95,6 +95,19 @@ def create_app(db_path: Optional[Union[str, os.PathLike]] = None) -> Flask:
             session = _synthesize_session(events)
         return jsonify({"session": session, "events": events})
 
+    @app.route("/api/session/<session_id>/related")
+    def api_session_related(session_id):
+        """Return related activity for a session.
+
+        Includes previous sessions from the same IP, shared artifacts,
+        shared URLs, and shared sensors. Used by the "Related activity"
+        panel on the session page.
+        """
+        if not store.is_open:
+            return jsonify({"error": "no_database"}), 404
+        related = store.get_related(session_id)
+        return jsonify(related)
+
     @app.route("/api/metrics")
     def api_metrics():
         return jsonify({

@@ -955,7 +955,185 @@ class TelemetryStore:
             print(f"!!! SQLite get_sessions_by_ip error: {exc}")
             return []
 
-    # ---- Search and filter API (Commit 19) ----
+    # ---- Investigation query helpers: related activity (Commit 20) ----
+
+    def get_related(self, session_id, limit=50):
+        """Return related activity for a session.
+
+        Computes, using a bounded number of queries (no N+1):
+          * previous sessions from the same source IP (excluding this session)
+          * artifacts (payloads) shared with other sessions
+          * URLs shared with other sessions
+          * sensors that saw the same activity
+
+        Returns a dict with the related items and a ``counts`` summary.
+        """
+        if self._conn is None:
+            return self._empty_related(session_id)
+        try:
+            # 1. Source IP of this session.
+            ip_rows = self._query_all(
+                "SELECT DISTINCT source_ip FROM events "
+                "WHERE session_id = ? "
+                "AND source_ip IS NOT NULL AND source_ip != '' "
+                "LIMIT 1",
+                (session_id,),
+            )
+            source_ip = ip_rows[0][0] if ip_rows else None
+
+            # 2. Previous sessions from the same IP (excluding this one).
+            previous_sessions = []
+            if source_ip:
+                ps_rows = self._query_all(
+                    "SELECT e.session_id, e.source_ip, "
+                    "MIN(e.timestamp) AS started_at "
+                    "FROM events e "
+                    "WHERE e.source_ip = ? AND e.session_id != ? "
+                    "AND e.session_id IS NOT NULL "
+                    "GROUP BY e.session_id "
+                    "ORDER BY started_at DESC LIMIT ?",
+                    (source_ip, session_id, limit),
+                )
+                previous_sessions = [
+                    {"session_id": r[0], "source_ip": r[1],
+                     "started_at": r[2]} for r in ps_rows
+                ]
+
+            # 3. Artifacts fetched by this session.
+            ar_rows = self._query_all(
+                "SELECT DISTINCT sha256, url, observed_at "
+                "FROM artifact_links WHERE session_id = ? "
+                "ORDER BY observed_at DESC LIMIT ?",
+                (session_id, limit),
+            )
+            artifacts = [
+                {"sha256": r[0], "url": r[1], "observed_at": r[2]}
+                for r in ar_rows
+            ]
+            artifact_sha256s = [a["sha256"] for a in artifacts]
+
+            shared_artifacts = []
+            shared_urls = []
+            shared_sensors = []
+
+            if artifact_sha256s:
+                placeholders = ",".join("?" for _ in artifact_sha256s)
+                params = list(artifact_sha256s) + [session_id, limit]
+
+                # Other sessions that fetched any of this session's artifacts.
+                sa_rows = self._query_all(
+                    "SELECT al.session_id, al.source_ip, al.sha256, "
+                    "MAX(al.observed_at) AS observed_at "
+                    "FROM artifact_links al "
+                    "WHERE al.sha256 IN ({placeholders}) "
+                    "AND al.session_id != ? "
+                    "GROUP BY al.session_id, al.sha256 "
+                    "ORDER BY observed_at DESC LIMIT ?".format(
+                        placeholders=placeholders),
+                    params,
+                )
+                art_sessions = {}
+                art_ips = {}
+                for r in sa_rows:
+                    _sid, _sip, sha, _obs = r
+                    art_sessions.setdefault(sha, set()).add(_sid)
+                    art_ips.setdefault(sha, set()).add(_sip)
+
+                # Dedup artifacts by sha256 (one entry per unique payload).
+                seen_shas = set()
+                for a in artifacts:
+                    sha = a["sha256"]
+                    if sha in art_sessions and sha not in seen_shas:
+                        seen_shas.add(sha)
+                        shared_artifacts.append({
+                            "sha256": sha,
+                            "url": a.get("url"),
+                            "other_sessions": len(art_sessions[sha]),
+                            "other_ips": len(art_ips[sha]),
+                        })
+
+                # Shared URLs (other sessions fetching same artifacts).
+                su_rows = self._query_all(
+                    "SELECT al.url, COUNT(DISTINCT al.session_id) AS cnt "
+                    "FROM artifact_links al "
+                    "WHERE al.sha256 IN ({placeholders}) "
+                    "AND al.session_id != ? "
+                    "AND al.url IS NOT NULL AND al.url != '' "
+                    "GROUP BY al.url "
+                    "ORDER BY cnt DESC LIMIT ?".format(
+                        placeholders=placeholders),
+                    params,
+                )
+                shared_urls = [
+                    {"url": r[0], "times_seen": r[1]} for r in su_rows
+                ]
+
+                # Sensors used by this session (to exclude from shared list).
+                ss_self_rows = self._query_all(
+                    "SELECT DISTINCT al.sensor_id FROM artifact_links al "
+                    "WHERE al.session_id = ? "
+                    "AND al.sensor_id IS NOT NULL AND al.sensor_id != ''",
+                    (session_id,),
+                )
+                session_sensors = {r[0] for r in ss_self_rows}
+
+                # Shared sensors: other sensors that saw the same artifacts,
+                # excluding this session's own sensors.
+                ss_rows = self._query_all(
+                    "SELECT al.sensor_id, "
+                    "COUNT(DISTINCT al.session_id) AS cnt "
+                    "FROM artifact_links al "
+                    "WHERE al.sha256 IN ({placeholders}) "
+                    "AND al.session_id != ? "
+                    "AND al.sensor_id IS NOT NULL "
+                    "AND al.sensor_id != '' "
+                    "GROUP BY al.sensor_id "
+                    "ORDER BY cnt DESC LIMIT ?".format(
+                        placeholders=placeholders),
+                    params,
+                )
+                shared_sensors = [
+                    {"sensor_id": r[0], "times_seen": r[1]}
+                    for r in ss_rows
+                    if r[0] not in session_sensors
+                ]
+
+            return {
+                "session_id": session_id,
+                "source_ip": source_ip,
+                "previous_sessions": previous_sessions,
+                "shared_artifacts": shared_artifacts,
+                "shared_urls": shared_urls,
+                "shared_sensors": shared_sensors,
+                "counts": {
+                    "previous_sessions": len(previous_sessions),
+                    "shared_artifacts": len(shared_artifacts),
+                    "shared_urls": len(shared_urls),
+                    "shared_sensors": len(shared_sensors),
+                },
+            }
+        except Exception as exc:
+            print(f"!!! SQLite get_related error: {exc}")
+            return self._empty_related(session_id)
+
+    @staticmethod
+    def _empty_related(session_id):
+        """Return an empty related-activity result."""
+        return {
+            "session_id": session_id,
+            "source_ip": None,
+            "previous_sessions": [],
+            "shared_artifacts": [],
+            "shared_urls": [],
+            "shared_sensors": [],
+            "counts": {
+                "previous_sessions": 0,
+                "shared_artifacts": 0,
+                "shared_urls": 0,
+                "shared_sensors": 0,
+            },
+        }
+
 
     def search(self, q, filters=None, limit=50):
         """Search events across command, username, source_ip, and url fields.
