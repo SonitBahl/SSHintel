@@ -200,4 +200,65 @@ def create_app(db_path: Optional[Union[str, os.PathLike]] = None) -> Flask:
             abort(404)
         return render_template("artifact.html")
 
+    @app.route("/api/search")
+    def api_search():
+        """Search events across command, username, source_ip, and url.
+
+        Query parameters:
+            q: search string (LIKE across command, username, source_ip, url)
+            event_type: filter by event type
+            source_ip: filter by source IP
+            sensor_id: filter by sensor ID
+            time_window: string like '24h', '7d', '30d'
+            has_artifact: if 'true', only events linked to an artifact
+            limit: max rows returned (clamped to 1..500)
+
+        Returns JSON list of event dicts (with id).
+        """
+        if not store.is_open:
+            return jsonify({"error": "no_database", "events": []}), 200
+        q = request.args.get("q", "")
+        filters = {}
+        if request.args.get("event_type"):
+            filters["event_type"] = request.args.get("event_type")
+        if request.args.get("source_ip"):
+            filters["source_ip"] = request.args.get("source_ip")
+        if request.args.get("sensor_id"):
+            filters["sensor_id"] = request.args.get("sensor_id")
+        if request.args.get("time_window"):
+            filters["time_window"] = request.args.get("time_window")
+        if request.args.get("has_artifact") == "true":
+            filters["has_artifact"] = True
+        limit = request.args.get("limit", 50, type=int)
+        events = store.search(q, filters=filters, limit=limit)
+        return jsonify(events)
+
+    @app.route("/api/events")
+    def api_events():
+        """Return events matching filters, most recent first.
+
+        Query parameters (same filters as /api/search, without q):
+            event_type, source_ip, sensor_id, time_window, has_artifact,
+            limit, offset
+
+        Returns JSON list of event dicts (with id).
+        """
+        if not store.is_open:
+            return jsonify({"error": "no_database", "events": []}), 200
+        filters = {}
+        if request.args.get("event_type"):
+            filters["event_type"] = request.args.get("event_type")
+        if request.args.get("source_ip"):
+            filters["source_ip"] = request.args.get("source_ip")
+        if request.args.get("sensor_id"):
+            filters["sensor_id"] = request.args.get("sensor_id")
+        if request.args.get("time_window"):
+            filters["time_window"] = request.args.get("time_window")
+        if request.args.get("has_artifact") == "true":
+            filters["has_artifact"] = True
+        limit = request.args.get("limit", 50, type=int)
+        offset = request.args.get("offset", 0, type=int)
+        events = store.query_events(filters=filters, limit=limit, offset=offset)
+        return jsonify(events)
+
     return app

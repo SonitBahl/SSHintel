@@ -955,6 +955,180 @@ class TelemetryStore:
             print(f"!!! SQLite get_sessions_by_ip error: {exc}")
             return []
 
+    # ---- Search and filter API (Commit 19) ----
+
+    def search(self, q, filters=None, limit=50):
+        """Search events across command, username, source_ip, and url fields.
+
+        Uses parameterised LIKE queries so SQL injection payloads are treated
+        as data, never as executable SQL. FTS5 is not required.
+        """
+        if self._conn is None:
+            return []
+        try:
+            with self._lock:
+                base_sql = (
+                    "SELECT id, timestamp, event_type, session_id, source_ip, "
+                    "source_port, username, command, cwd, metadata, "
+                    "event_id, schema_version, legacy_event_type, sensor_id "
+                    "FROM events WHERE 1=1"
+                )
+                params = []
+
+                if q:
+                    like = "%" + q + "%"
+                    base_sql += (
+                        " AND (command LIKE ? OR username LIKE ? "
+                        "OR source_ip LIKE ? OR metadata LIKE ?)"
+                    )
+                    params.extend([like, like, like, like])
+
+                filters = filters or {}
+
+                event_type = filters.get("event_type")
+                if event_type:
+                    base_sql += (
+                        " AND (event_type = ? OR legacy_event_type = ?)"
+                    )
+                    params.extend([event_type, event_type])
+
+                source_ip = filters.get("source_ip")
+                if source_ip:
+                    base_sql += " AND source_ip = ?"
+                    params.append(source_ip)
+
+                sensor_id = filters.get("sensor_id")
+                if sensor_id:
+                    base_sql += " AND sensor_id = ?"
+                    params.append(sensor_id)
+
+                time_window = filters.get("time_window")
+                if time_window:
+                    hours = self._parse_time_window(time_window)
+                    if hours:
+                        base_sql += " AND timestamp >= datetime('now', ?)"
+                        params.append(f"-{hours} hours")
+
+                has_artifact = filters.get("has_artifact")
+                if has_artifact:
+                    base_sql += (
+                        " AND EXISTS ("
+                        "SELECT 1 FROM artifact_links al "
+                        "WHERE al.session_id = events.session_id)"
+                    )
+
+                try:
+                    limit = int(limit)
+                except (TypeError, ValueError):
+                    limit = 50
+                limit = max(1, min(limit, 500))
+                base_sql += " ORDER BY id DESC LIMIT ?"
+                params.append(limit)
+
+                cur = self._conn.execute(base_sql, params)
+                rows = cur.fetchall()
+                return [self._row_to_dict(r, include_id=True) for r in rows]
+        except Exception as exc:
+            print(f"!!! SQLite search error: {exc}")
+            return []
+
+    def query_events(self, filters=None, limit=50, offset=0):
+        """Return events matching the given filters, most recent first.
+
+        Lower-level general-purpose query method. ``search`` is the
+        recommended entry point for full-text-style queries.
+        """
+        if self._conn is None:
+            return []
+        try:
+            with self._lock:
+                base_sql = (
+                    "SELECT id, timestamp, event_type, session_id, source_ip, "
+                    "source_port, username, command, cwd, metadata, "
+                    "event_id, schema_version, legacy_event_type, sensor_id "
+                    "FROM events WHERE 1=1"
+                )
+                params = []
+
+                filters = filters or {}
+
+                event_type = filters.get("event_type")
+                if event_type:
+                    base_sql += (
+                        " AND (event_type = ? OR legacy_event_type = ?)"
+                    )
+                    params.extend([event_type, event_type])
+
+                source_ip = filters.get("source_ip")
+                if source_ip:
+                    base_sql += " AND source_ip = ?"
+                    params.append(source_ip)
+
+                sensor_id = filters.get("sensor_id")
+                if sensor_id:
+                    base_sql += " AND sensor_id = ?"
+                    params.append(sensor_id)
+
+                time_window = filters.get("time_window")
+                if time_window:
+                    hours = self._parse_time_window(time_window)
+                    if hours:
+                        base_sql += " AND timestamp >= datetime('now', ?)"
+                        params.append(f"-{hours} hours")
+
+                has_artifact = filters.get("has_artifact")
+                if has_artifact:
+                    base_sql += (
+                        " AND EXISTS ("
+                        "SELECT 1 FROM artifact_links al "
+                        "WHERE al.session_id = events.session_id)"
+                    )
+
+                try:
+                    limit = int(limit)
+                except (TypeError, ValueError):
+                    limit = 50
+                limit = max(1, min(limit, 500))
+
+                try:
+                    offset = int(offset)
+                except (TypeError, ValueError):
+                    offset = 0
+                offset = max(0, offset)
+
+                base_sql += " ORDER BY id DESC LIMIT ? OFFSET ?"
+                params.extend([limit, offset])
+
+                cur = self._conn.execute(base_sql, params)
+                rows = cur.fetchall()
+                return [self._row_to_dict(r, include_id=True) for r in rows]
+        except Exception as exc:
+            print(f"!!! SQLite query_events error: {exc}")
+            return []
+
+    @staticmethod
+    def _parse_time_window(window):
+        """Parse a time window string like '24h', '7d', '30d' into hours."""
+        if not window:
+            return None
+        window = window.strip().lower()
+        if window.endswith("h"):
+            try:
+                return int(window[:-1])
+            except ValueError:
+                return None
+        if window.endswith("d"):
+            try:
+                return int(window[:-1]) * 24
+            except ValueError:
+                return None
+        if window.endswith("w"):
+            try:
+                return int(window[:-1]) * 24 * 7
+            except ValueError:
+                return None
+        return None
+
     # ---- Internal helpers ----
 
     def _query_scalar(self, sql, params=()):

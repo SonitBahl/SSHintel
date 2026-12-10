@@ -100,6 +100,74 @@ function eventRowHtml(e, isNew) {
     '</tr>';
 }
 
+function searchResultRowHtml(e) {
+    var sessionLink = '';
+    if (e.session_id) {
+        sessionLink =
+            '<a href="/session/' + escapeHtml(e.session_id) + '" ' +
+            'class="session-link" title="' + escapeHtml(e.session_id) + '">' +
+            escapeHtml(e.session_id) + '</a>';
+    } else {
+        sessionLink = '—';
+    }
+    return '<tr>' +
+        '<td>' + escapeHtml(e.timestamp || '') + '</td>' +
+        '<td>' + eventBadge(e.event_type) + '</td>' +
+        '<td>' + sessionLink + '</td>' +
+        '<td>' + escapeHtml(e.source_ip || '') + '</td>' +
+        '<td>' + escapeHtml(e.username || '') + '</td>' +
+        '<td>' + escapeHtml(e.command || '') + '</td>' +
+    '</tr>';
+}
+
+function renderSearchResults(events, count) {
+    var tbody = document.getElementById('search-results-body');
+    var countEl = document.getElementById('search-count');
+    if (!events || events.length === 0) {
+        tbody.innerHTML =
+            '<tr><td colspan="6" class="empty">No matching results</td></tr>';
+        countEl.textContent = '';
+        return;
+    }
+    tbody.innerHTML = events.map(searchResultRowHtml).join('');
+    countEl.textContent =
+        count + ' result' + (count !== 1 ? 's' : '') + ' found';
+}
+
+async function doSearch() {
+    var q = document.getElementById('search-query').value.trim();
+    var eventType = document.getElementById('search-event-type').value;
+    var timeWindow = document.getElementById('search-time-window').value;
+
+    var params = new URLSearchParams();
+    if (q) params.append('q', q);
+    if (eventType) params.append('event_type', eventType);
+    if (timeWindow) params.append('time_window', timeWindow);
+    params.append('limit', '50');
+
+    var url = '/api/search?' + params.toString();
+
+    try {
+        var results = await fetchJson(url);
+        renderSearchResults(results, results.length);
+    } catch (err) {
+        console.error('Search failed:', err);
+        var tbody = document.getElementById('search-results-body');
+        tbody.innerHTML =
+            '<tr><td colspan="6" class="empty">Search error</td></tr>';
+    }
+}
+
+function clearSearch() {
+    document.getElementById('search-query').value = '';
+    document.getElementById('search-event-type').value = '';
+    document.getElementById('search-time-window').value = '';
+    var tbody = document.getElementById('search-results-body');
+    tbody.innerHTML =
+        '<tr><td colspan="6" class="empty">Enter a search term above</td></tr>';
+    document.getElementById('search-count').textContent = '';
+}
+
 function renderRecent(events, newIds) {
     var tbody = document.getElementById('recent-body');
     if (!events || events.length === 0) {
@@ -288,6 +356,19 @@ function stopPolling() {
 // ---- Initialize ----
 refresh();
 startPolling();
+
+// Search form
+var searchForm = document.getElementById('search-form');
+if (searchForm) {
+    searchForm.addEventListener('submit', function(ev) {
+        ev.preventDefault();
+        doSearch();
+    });
+}
+var searchClear = document.getElementById('search-clear');
+if (searchClear) {
+    searchClear.addEventListener('click', clearSearch);
+}
 
 // Stop polling when page is hidden to save resources
 document.addEventListener('visibilitychange', function() {

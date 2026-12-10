@@ -327,6 +327,109 @@ section h2 {
 }
 .cmd-text { color: var(--text); }
 
+/* Search section */
+.search-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 28px;
+}
+
+.search-section form {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+.search-section input[type="search"] {
+    flex: 1;
+    min-width: 200px;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+}
+
+.search-section select {
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+}
+
+.search-section button {
+    padding: 8px 16px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.search-section button:hover {
+    border-color: var(--accent);
+}
+
+.search-section button[type="submit"] {
+    background: var(--accent);
+    color: #000;
+}
+
+.search-section button[type="submit"]:hover {
+    background: #3d94ff;
+}
+
+.search-results {
+    overflow-x: auto;
+}
+
+.search-results table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    font-size: 13px;
+}
+
+.search-results th {
+    text-align: left;
+    padding: 10px 14px;
+    background: #1c2128;
+    color: var(--text-muted);
+    font-weight: 600;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    border-bottom: 1px solid var(--border);
+}
+
+.search-results td {
+    padding: 8px 14px;
+    border-bottom: 1px solid rgba(48, 54, 61, 0.4);
+    font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+    font-size: 12px;
+}
+
+.search-results tr:last-child td {
+    border-bottom: none;
+}
+
+.search-count {
+    margin-top: 8px;
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
 footer {
     text-align: center;
     padding-top: 16px;

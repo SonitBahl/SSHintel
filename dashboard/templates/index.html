@@ -13,6 +13,55 @@
             <span id="live-indicator" class="status">● Live</span>
         </header>
 
+        <section id="search-section" class="search-section">
+            <form id="search-form">
+                <input
+                    type="search"
+                    id="search-query"
+                    placeholder="Search commands, usernames, IPs, URLs…"
+                    aria-label="Search telemetry"
+                />
+                <select id="search-event-type">
+                    <option value="">All event types</option>
+                    <option value="command.executed">Command executed</option>
+                    <option value="auth.attempted">Auth attempt</option>
+                    <option value="auth.succeeded">Auth success</option>
+                    <option value="auth.failed">Auth failure</option>
+                    <option value="session.started">Session started</option>
+                    <option value="session.disconnected">Session disconnected</option>
+                    <option value="url.observed">URL observed</option>
+                    <option value="network.attempt">Network attempt</option>
+                    <option value="filesystem.*">Filesystem</option>
+                </select>
+                <select id="search-time-window">
+                    <option value="">Any time</option>
+                    <option value="24h">Last 24 hours</option>
+                    <option value="7d">Last 7 days</option>
+                    <option value="30d">Last 30 days</option>
+                </select>
+                <button type="submit">Search</button>
+                <button type="button" id="search-clear">Clear</button>
+            </form>
+            <div id="search-results" class="search-results">
+                <table id="search-results-table">
+                    <thead>
+                        <tr>
+                            <th>Time</th>
+                            <th>Event</th>
+                            <th>Session</th>
+                            <th>Source IP</th>
+                            <th>Username</th>
+                            <th>Details</th>
+                        </tr>
+                    </thead>
+                    <tbody id="search-results-body">
+                        <tr><td colspan="6" class="empty">Enter a search term above</td></tr>
+                    </tbody>
+                </table>
+                <div id="search-count" class="search-count"></div>
+            </div>
+        </section>
+
         <section id="metrics" class="metrics">
             <div class="card" id="metric-sessions">
                 <div class="card-value">—</div>
